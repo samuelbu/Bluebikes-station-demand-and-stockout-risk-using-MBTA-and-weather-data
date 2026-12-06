@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebikes Rebalancing Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE work: an operations tool a dispatcher and a professor can both read
+   IDEA a transit operations board in daylight: pale blue strip, city map, light exact panels
+   PICTURE the station map of Greater Boston, coloured by the chosen measure or by the dispatch decision
+   COLOUR white ground, ink, pale blue strip, soft blue accent; rose for stations losing bikes, sky blue for gaining; green/orange/violet for useful/missed/wasted
+   TYPE Space Grotesk for titles and figures, Inter for text
+   LAYOUT laptop: map two thirds, profile or decision panel one third; phone: title, map, panel stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1220);--ink:light-dark(#1b2333,#e6eaf4);--mute:light-dark(#5f6b82,#9ba5bc);--line:light-dark(#e4e9f2,#252d42);--panel:light-dark(#f4f7fd,#151c2f);--cobalt:light-dark(#3d6ff0,#7c9dff);--top:light-dark(#eaf1ff,#16203a);--onacc:light-dark(#ffffff,#0d1220);--land:light-dark(#f8fafc,#121a2c);--water:light-dark(#dbe8fb,#1f3256);--drain:light-dark(#e2667a,#ff8194);--fill:light-dark(#5b93ea,#7fb0ff);--mid:light-dark(#d5dae4,#3a4360);--hit:light-dark(#2e9f7c,#4fd6a8);--miss:light-dark(#e3812f,#ffa564);--fa:light-dark(#8a7cdc,#b3a8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+button,select{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--top);color:var(--ink);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;padding:12px max(4vw,16px)}
+.brand b{font:600 20px/1.2 "Space Grotesk",sans-serif;letter-spacing:-.01em;display:block}
+.brand span{font-size:14px;color:var(--mute)}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--cobalt);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:500;min-height:44px;display:inline-flex;align-items:center;border:1px solid var(--cobalt);background:var(--bg)}
+nav a[aria-current=page]{background:var(--cobalt);color:var(--onacc)}
+.mock{margin:0;padding:8px max(4vw,16px);font-size:13px;color:var(--mute);border-bottom:1px solid var(--line)}
+</style>
+<header class="top">
+  <div class="brand"><b>Bluebikes rebalancing explorer</b><span>QST843 Big Data Analytics · Team 3</span></div>
+  <nav aria-label="Pages"><a href="#explorer" id="t-explorer">Station explorer</a><a href="#replay" id="t-replay">Dispatch moments</a></nav>
+</header>
+<p class="mock">A replay of our analysis of 2023 to 2025 Bluebikes, MBTA and NOAA data for the 339 stations in our forecasting model. A student project, not affiliated with Bluebikes or the MBTA.</p>
+
+<style>
+.head{max-width:900px;margin-bottom:16px}
+.head h1{font-size:clamp(28px,3.6vw,42px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0;color:var(--mute);max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:20px;align-items:start}
+.mapcol{position:sticky;top:12px}
+.map{height:min(70vh,660px);min-height:380px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--land);z-index:0}
+.leaflet-container{font:inherit;background:var(--land)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9)}}
+:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
+.pair{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.ctrl label{font-size:14px;color:var(--mute)}
+select{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);max-width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--mute);margin-top:8px}
+.ramp{display:inline-block;width:140px;height:10px;border-radius:5px;vertical-align:middle;margin:0 6px}
+.sw{display:inline-flex;align-items:center;gap:6px}
+.card{background:var(--panel);border-radius:12px;padding:18px;border:1px solid var(--line)}
+.card h2{font-size:26px;line-height:1.1;margin:0 0 4px}
+.sub{margin:0 0 14px;color:var(--mute);font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px;margin-bottom:6px}
+.kpi{background:var(--bg);border-radius:8px;padding:8px 10px;border:1px solid var(--line)}
+.kpi .num{font-size:24px;font-weight:600;line-height:1.1;white-space:nowrap}
+.kpi small{display:block;font-size:13px;color:var(--mute);line-height:1.3}
+.sec{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.sec h3{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tag{font:500 13px Inter,sans-serif;color:var(--mute);letter-spacing:0}
+.cap{font-size:14px;margin:6px 0 0}
+.line{height:150px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.6em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.track{height:12px;border-radius:6px;background:var(--bg);position:relative}
+.bar{height:100%;border-radius:6px}
+.mark{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.row .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pin{display:grid;place-items:center;border-radius:50%;font:600 12px Inter,sans-serif;color:var(--onacc);background:var(--cobalt);border:2px solid var(--bg);width:22px;height:22px}
+.status{padding:24px;color:var(--mute)}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.mapcol{position:static}.map{height:60vh;min-height:340px}}
+</style>
+<main>
+<section id="v-explorer" class="band view">
+  <div class="head">
+    <h1>Morning drains and evening drains are different stations</h1>
+    <p class="lede">Homes and transit hubs lose bikes before work; Kendall, Longwood and downtown lose them after. Click any station to see its profile across our seven questions.</p>
+  </div>
+  <div class="grid">
+    <div class="mapcol">
+      <div class="ctrl">
+        <span class="pair"><label for="metric">Colour stations by</label>
+        <select id="metric">
+          <option value="am">Morning net outflow (7 to 10 AM)</option>
+          <option value="pm">Evening net outflow (4 to 7 PM)</option>
+          <option value="pressure">Pressure relative to docks</option>
+          <option value="rain">Rainy day drop in trips</option>
+          <option value="gain">Forecast gain vs 4 week average</option>
+        </select></span>
+        <span class="pair"><label for="pick">Station</label><select id="pick"></select></span>
+      </div>
+      <div class="map" id="mapE" role="region" aria-label="Map of Bluebikes stations"></div>
+      <div class="legend" id="legE"></div>
+    </div>
+    <aside class="card" id="card" aria-live="polite"><p class="status">Loading station data…</p></aside>
+  </div>
+</section>
+
+<style>
+.kstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:10px;margin:0 0 6px}
+.kstrip .kpi{background:var(--panel)}
+.real{font-size:13px;color:var(--mute);margin:0 0 22px}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-bottom:14px}
+.chip{flex:none;scroll-snap-align:start;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 14px;min-height:44px;cursor:pointer;line-height:1.25}
+.chip b{display:block;font-weight:600;font-size:15px}
+.chip span{font-size:13px;color:var(--mute)}
+.chip[aria-selected=true]{border-color:var(--cobalt);box-shadow:inset 0 0 0 2px var(--cobalt);background:var(--panel)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.step{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer;min-height:44px;line-height:1.3}
+.step b{display:block;font:600 16px "Space Grotesk",sans-serif}
+.step span{font-size:13px;color:var(--mute)}
+.step[aria-selected=true]{background:var(--cobalt);border-color:var(--cobalt);color:var(--onacc)}
+.step[aria-selected=true] span{color:var(--onacc);opacity:.9}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 12px}
+.seg button{border:0;background:var(--bg);padding:8px 14px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--cobalt);color:var(--onacc)}
+.sig{margin:10px 0 0;padding:0;list-style:none}
+.sig li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;display:flex;justify-content:space-between;gap:12px}
+.sig li span:last-child{font-weight:600;text-align:right}
+.note{font-size:14px;margin:12px 0 0}
+.alert{font-size:13px;color:var(--mute);margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--cobalt);background:var(--bg)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.why{color:var(--mute);font-size:13px}
+.next{margin-top:14px;border:0;background:var(--cobalt);color:var(--onacc);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:500}
+.good{color:var(--hit);font-weight:600}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="v-replay" class="band view" hidden>
+  <div class="head">
+    <h1>Same stations, right-sized runs: what the one hour forecast changes</h1>
+    <p class="lede">Each moment replays a real decision point from 2025: the forecast arrives at 4 PM, the van run is planned from it, and at 6 PM we compare what happened with the plan a dispatcher would build today from the 4 week average.</p>
+  </div>
+  <div class="kstrip">
+    <div class="kpi"><div class="num">−17%</div><small>rush hour forecast error vs the 4 week average</small></div>
+    <div class="kpi"><div class="num">−29%</div><small>error on unusual hours: holidays, storms, demand shifts</small></div>
+    <div class="kpi"><div class="num">68% <span style="font-size:15px;color:var(--mute)">vs 67%</span></div><small>of the bike shortfall covered by the top 20 stations: the same places as the standard plan</small></div>
+    <div class="kpi"><div class="num">792</div><small>weekday rush hours replayed, July to December 2025</small></div>
+  </div>
+  <p class="real">Test period results from our notebook. The model rarely changes which stations need a van; it changes how many vans and bikes the hour needs.</p>
+  <div class="chips" id="chips" role="tablist" aria-label="Moments to replay"></div>
+  <div class="steps" id="steps" role="tablist" aria-label="Decision steps">
+    <button class="step" id="s-1" role="tab"><b>4:00 PM · Forecast</b><span>What the model expects for 5 to 6 PM</span></button>
+    <button class="step" id="s-2" role="tab"><b>4:05 PM · Dispatch</b><span>The van run it triggers</span></button>
+    <button class="step" id="s-3" role="tab"><b>6:00 PM · Review</b><span>What happened vs the standard plan</span></button>
+  </div>
+  <div class="grid">
+    <div class="mapcol">
+      <div class="seg" id="planSeg" role="group" aria-label="Plan shown on the map" hidden>
+        <button id="p-ours" aria-pressed="true">Our plan</button><button id="p-std" aria-pressed="false">Standard plan</button>
+      </div>
+      <div class="map" id="mapR" role="region" aria-label="Map for the selected moment and step"></div>
+      <div class="legend" id="legR"></div>
+    </div>
+    <aside class="card" id="rcard" aria-live="polite"><p class="status">Loading moments…</p></aside>
+  </div>
+  <p class="mock" style="border:0;padding-left:0">How a run is built: a van stop is triggered when a station is forecast to lose 2 or more bikes in the hour, up to 20 stops, each bringing the forecast shortfall. A stop was useful if the station actually lost 2 or more bikes. We measure shortfall from trips, not confirmed empty stations, and the replay ignores truck travel time.</p>
+</section>
+</main>
+
+<style>
+.foot{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.foot a{color:var(--cobalt)}
+.foot p{margin:4px 0;max-width:90ch}
+</style>
+<footer class="band foot">
+  <p><a href="https://github.com/samuelbu/Bluebikes-station-demand-and-stockout-risk-using-MBTA-and-weather-data/blob/main/notebook/QST3-Predicting-Bluebikes-Station-Demand-And-Stockout-Risk.ipynb">Read the full analysis notebook</a> · <a href="https://github.com/samuelbu/Bluebikes-station-demand-and-stockout-risk-using-MBTA-and-weather-data">Project repository</a></p>
+  <p>Data: Bluebikes trip history (Lyft / City of Boston), MBTA service alerts, MBTA GTFS and travel times (MassDOT Open Data), NOAA Local Climatological Data for Boston Logan. Processed with PySpark on Google Cloud Dataproc.</p>
+  <p>Team 3, QST843 Big Data Analytics for Business, Boston University Questrom, Fall 2026: Rahul Pujari, Naky Kim, Nan Li, Enas Batarfi, Samuel Buelvas.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const fmtH = h => h === 0 ? "12 AM" : h < 12 ? h + " AM" : h === 12 ? "12 PM" : (h - 12) + " PM";
+const median = a => { const s = a.filter(v => v != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+
+// ---------- colours resolved from CSS tokens (Leaflet needs real colours) ----------
+const probe = document.createElement("span"); probe.style.display = "none"; document.body.appendChild(probe);
+let C = {};
+function readColours() {
+  for (const k of ["drain", "fill", "mid", "cobalt", "bg", "ink", "mute", "hit", "miss", "fa", "water"]) {
+    probe.style.color = `var(--${k})`; C[k] = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number);
+  }
+}
+const rgb = a => `rgb(${a.map(Math.round).join(",")})`;
+const lerp = (a, b, t) => rgb(a.map((x, i) => x + (b[i] - x) * clamp(t, 0, 1)));
+
+// ---------- maps ----------
+const SKETCH = {
+  harbor: [[42.3728,-71.058],[42.374,-71.05],[42.3725,-71.045],[42.37,-71.0425],[42.365,-71.042],[42.363,-71.036],[42.3625,-71.033],[42.3515,-71.033],[42.3545,-71.04],[42.3555,-71.046],[42.359,-71.0495],[42.364,-71.0505],[42.3675,-71.0525],[42.37,-71.056]],
+  basin: [[42.352,-71.1105],[42.3538,-71.1],[42.3555,-71.0915],[42.358,-71.083],[42.3612,-71.0745]],
+  up: [[42.3655,-71.142],[42.369,-71.137],[42.3715,-71.13],[42.37,-71.1225],[42.364,-71.1185],[42.361,-71.116],[42.357,-71.114],[42.352,-71.1105]],
+  low: [[42.3612,-71.0745],[42.368,-71.0715],[42.3705,-71.064],[42.3722,-71.0575]] };
+function makeMap(id) {
+  const m = L.map(id, { zoomSnap: 0.5 }).setView([42.357, -71.085], 13);
+  const t = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 16, attribution: "Tiles &copy; Esri, DeLorme, NAVTEQ" }).addTo(m);
+  let errs = 0, sketched = false;
+  t.on("tileerror", () => { if (++errs >= 3 && !sketched) { sketched = true; addSketch(m); } });
+  return m;
+}
+function addSketch(m) {   // fallback when map tiles cannot load (for example in a sandboxed preview)
+  const w = rgb(C.water);
+  L.polygon(SKETCH.harbor, { stroke: false, fillColor: w, fillOpacity: 1, interactive: false }).addTo(m);
+  L.polyline(SKETCH.basin, { color: w, weight: 26, opacity: 1, interactive: false }).addTo(m);
+  L.polyline(SKETCH.up, { color: w, weight: 9, opacity: 1, interactive: false }).addTo(m);
+  L.polyline(SKETCH.low, { color: w, weight: 10, opacity: 1, interactive: false }).addTo(m);
+  m.attributionControl.addAttribution("Sketch map shown because tiles could not load");
+}
+
+// ---------- data ----------
+let ST = [], BY = {}, X = {}, W = {}, MO = {};
+const NOTE_RAIN = () => median(Object.values(W).map(w => w.rain_drop)), NOTE_COLD = () => median(Object.values(W).map(w => w.cold_drop));
+
+// ---------- explorer ----------
+const CAT = { "AM drain": "Morning drain: loses bikes 7 to 10 AM, refills later", "PM drain": "Evening drain: loses bikes 4 to 7 PM",
+  "Drains both": "Loses bikes at both rush hours", "Fills both": "Fills at both rush hours: a source of bikes for vans", "Balanced": "Balanced through the day" };
+const METRIC = {
+  am: { get: s => X[s.id]?.am_net, div: true, legend: ["Gains bikes", "Loses bikes"] },
+  pm: { get: s => X[s.id]?.pm_net, div: true, legend: ["Gains bikes", "Loses bikes"] },
+  pressure: { get: s => X[s.id]?.pressure_pct, legend: ["Low", "High pressure per dock"] },
+  rain: { get: s => W[s.id]?.rain_drop, legend: ["Small drop", "Large drop on rainy days"] },
+  gain: { get: s => s.mae_model && s.mae_base ? 100 * (1 - s.mae_model / s.mae_base) : null, legend: ["Small gain", "Large forecast gain"] } };
+let mapE, layerE, sel, metric = "am";
+
+function colourE(v, M, lo, hi, mx) {
+  if (v == null) return rgb(C.mid);
+  if (M.div) return v >= 0 ? lerp(C.mid, C.drain, v / mx) : lerp(C.mid, C.fill, -v / mx);
+  return lerp(C.mid, C.cobalt, 0.15 + 0.85 * (v - lo) / Math.max(1e-9, hi - lo));
+}
+function drawE() {
+  const M = METRIC[metric], vals = ST.map(M.get).filter(v => v != null);
+  const sorted = [...vals].sort((a, b) => a - b), q = p => sorted[Math.floor(p * (sorted.length - 1))];
+  const lo = q(0.05), hi = q(0.95), mx = Math.max(Math.abs(q(0.05)), Math.abs(q(0.95)), 1e-9);
+  layerE.clearLayers();
+  [...ST].sort((a, b) => b.wd_trips - a.wd_trips).forEach(s => {
+    const v = M.get(s), isSel = s === sel;
+    const c = L.circleMarker([s.lat, s.lng], { radius: 3 + Math.sqrt(s.wd_trips) / 2.2, fillColor: colourE(v, M, lo, hi, mx), fillOpacity: 0.92,
+      color: isSel ? rgb(C.ink) : rgb(C.bg), weight: isSel ? 3 : 1 }).addTo(layerE);
+    c.bindTooltip(esc(s.name), { direction: "top", offset: [0, -6], permanent: isSel });
+    c.on("click", () => selectE(s.id));
+    if (isSel) c.bringToFront();
+  });
+  $("legE").innerHTML = M.div
+    ? `<span>${M.legend[0]}</span><span class="ramp" style="background:linear-gradient(90deg,var(--fill),var(--mid),var(--drain))"></span><span>${M.legend[1]}</span><span>Dot size: weekday trips</span>`
+    : `<span>${M.legend[0]}</span><span class="ramp" style="background:linear-gradient(90deg,var(--mid),var(--cobalt))"></span><span>${M.legend[1]}</span><span>Dot size: weekday trips</span>`;
+}
+const row = (label, pct, val, colour, markPct) => `<div class="row"><span>${label}</span><div class="track"><div class="bar" style="width:${clamp(pct, 2, 100)}%;background:${colour}"></div>${markPct != null ? `<div class="mark" style="left:${clamp(markPct, 0, 100)}%" title="Median station"></div>` : ""}</div><span class="v">${val}</span></div>`;
+function renderCard() {
+  const s = sel, x = X[s.id] || {}, w = W[s.id] || {}, N = ST.length;
+  const net = (v, when) => v == null ? `<div class="kpi"><div class="num">n/a</div><small>${when}</small></div>`
+    : `<div class="kpi"><div class="num" style="color:${v > 0 ? "var(--drain)" : "var(--fill)"}">${Math.abs(v).toFixed(1)}</div><small>bikes ${v > 0 ? "lost" : "gained"} per weekday, ${when}</small></div>`;
+  const near = s.t_dist <= 500, far = s.t_dist > 3000;
+  const gain = s.mae_model && s.mae_base ? 100 * (1 - s.mae_model / s.mae_base) : null;
+  const pr = x.pressure_rank, dr = x.demand_rank;
+  $("card").innerHTML = `<h2>${esc(s.name)}</h2>
+  <p class="sub">${esc(CAT[x.category] || "")}${x.docks ? ` · ${x.docks} docks` : ""}</p>
+  <div class="kpis">
+    <div class="kpi"><div class="num">${Math.round(s.wd_trips)}</div><small>departures per weekday</small></div>
+    ${net(x.am_net, "7 to 10 AM")}${net(x.pm_net, "4 to 7 PM")}
+  </div>
+  <div class="sec"><h3>Daily rhythm <span class="tag">Q1 · Nan</span></h3>
+    <div class="fig line"><svg id="lineC" aria-label="Average net outflow by hour, weekday and weekend"></svg></div>
+    <p class="cap"><b>Solid:</b> weekday, <b>dashed:</b> weekend. Above the line the station loses bikes.${x.pct_days_losing != null && x.category !== "Balanced" && x.category !== "Fills both" ? ` It loses bikes on <b>${x.pct_days_losing}%</b> of weekdays in its ${x.worst_rush === "AM" ? "morning" : "evening"} rush.` : ""}</p></div>
+  <div class="sec"><h3>Popular or pressured? <span class="tag">Q2 · Enas</span></h3>
+    ${dr ? row("Demand rank", 100 * (N - dr + 1) / N, `#${dr} of ${N}`, "var(--mid)") : ""}
+    ${pr ? row("Pressure rank", 100 * (N - pr + 1) / N, `#${pr} of ${N}`, "var(--cobalt)") : "<p class=\"cap\">No dock count found for this station.</p>"}
+    ${pr ? `<p class="cap">On average it loses <b>${x.pressure_pct.toFixed(1)}%</b> of its docks' worth of bikes per hour (2025). ${pr + 50 < dr ? "More pressured than its popularity suggests: easy to overlook." : dr + 50 < pr ? "Busy but balanced: arrivals keep up with departures." : "Pressure in line with its popularity."}</p>` : ""}</div>
+  <div class="sec"><h3>Weather sensitivity <span class="tag">Q3 · Naky</span></h3>
+    ${w.rain_drop != null ? row("Rainy day drop", w.rain_drop / 30 * 100, w.rain_drop.toFixed(0) + "%", "var(--fill)", NOTE_RAIN() / 30 * 100) : ""}
+    ${w.cold_drop != null ? row("Cold day drop", w.cold_drop / 60 * 100, w.cold_drop.toFixed(0) + "%", "var(--fill)", NOTE_COLD() / 60 * 100) : ""}
+    <p class="cap">Trips on rainy and cold days compared with dry, warmer days in the same month. The black tick is the median station.${w.cold_drop == null ? " Too few cold dry days to measure the cold effect here." : ""}${w.mild_lift != null ? ` Good weather adds about <b>${w.mild_lift.toFixed(0)}%</b>.` : ""}</p></div>
+  <div class="sec"><h3>Transit link <span class="tag">Q4 · Samuel, Q5 · Rahul</span></h3>
+    <p class="cap" style="margin-top:0">${far ? "No rapid transit station within 3 km." : `Nearest rapid transit station: <b>${esc(s.t_stop)}</b>, ${Math.round(s.t_dist / 10) * 10} m.`} ${near ? "Within 500 m: when shuttles or suspensions close nearby stops, departures at stations this close rose about 10%, and about 18% at weekday rush." : far ? "" : "Beyond 500 m: MBTA closures showed no measurable effect on departures."} Travel time slowdowns showed no reliable effect anywhere.</p></div>
+  <div class="sec"><h3>Predictability <span class="tag">Q6 · Enas</span></h3>
+    ${x.cv_pct != null ? row("Variability (CV)", x.cv_pct / 110 * 100, x.cv_pct.toFixed(0) + "%", "var(--cobalt)") : ""}
+    ${x.member_share != null ? row("Member trips", x.member_share * 100, Math.round(x.member_share * 100) + "%", "var(--mid)") : ""}
+    <p class="cap">${x.cv_pct == null ? "Too few trips per hour to measure variability." : x.cv_pct < 60 ? "Steady pattern: a fixed rebalancing schedule fits." : x.cv_pct > 75 ? "Irregular demand: worth monitoring hour by hour." : "Moderately regular demand."}</p></div>
+  <div class="sec"><h3>Forecast quality <span class="tag">Q7 · Samuel</span></h3>
+    ${s.mae_model ? row("1 hour model", s.mae_model / Math.max(s.mae_base, s.mae_model) * 100, s.mae_model.toFixed(2), "var(--cobalt)") + row("4 week average", s.mae_base / Math.max(s.mae_base, s.mae_model) * 100, s.mae_base.toFixed(2), "var(--mid)") : ""}
+    <p class="cap">${gain == null ? "No test period forecasts for this station." : `Average error in departures per weekday rush hour, July to December 2025: the model is <b>${Math.abs(gain).toFixed(0)}%</b> ${gain >= 0 ? "better" : "worse"} than the 4 week average here.`}</p></div>`;
+  drawLine();
+}
+function drawLine() {
+  const svg = $("lineC"); if (!svg || !sel) return;
+  const W2 = svg.clientWidth, H = svg.clientHeight, Lp = 30, R = 8, Tp = 8, Bt = 22;
+  if (W2 < 80 || H < 60) return;
+  const mx = Math.max(0.5, ...sel.wd_net.map(Math.abs), ...sel.we_net.map(Math.abs)) * 1.1;
+  const x = h => Lp + h / 23 * (W2 - Lp - R), y = v => Tp + (mx - v) / (2 * mx) * (H - Tp - Bt);
+  const pl = a => a.map((v, h) => `${h ? "L" : "M"}${x(h).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+  const ticks = W2 < 300 ? [0, 8, 17] : [0, 6, 8, 12, 17, 23];
+  svg.innerHTML = `<rect x="${x(7)}" y="${Tp}" width="${x(10) - x(7)}" height="${H - Tp - Bt}" fill="var(--bg)"/><rect x="${x(16)}" y="${Tp}" width="${x(19) - x(16)}" height="${H - Tp - Bt}" fill="var(--bg)"/>
+  <line x1="${Lp}" x2="${W2 - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mute)"/>
+  <text x="${Lp - 6}" y="${y(mx / 1.1) + 4}" font-size="12" fill="var(--mute)" text-anchor="end">+${(mx / 1.1).toFixed(1)}</text>
+  <text x="${Lp - 6}" y="${y(-mx / 1.1) + 4}" font-size="12" fill="var(--mute)" text-anchor="end">−${(mx / 1.1).toFixed(1)}</text>
+  <path d="${pl(sel.we_net)}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="4 4"/>
+  <path d="${pl(sel.wd_net)}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+  ${ticks.map(h => `<text x="${x(h)}" y="${H - 5}" font-size="13" fill="var(--mute)" text-anchor="middle">${h === 0 ? "12a" : h < 12 ? h + "a" : h === 12 ? "12p" : (h - 12) + "p"}</text>`).join("")}`;
+}
+function selectE(id) { sel = BY[id]; $("pick").value = id; drawE(); renderCard(); }
+
+// ---------- dispatch moments ----------
+const THR = 2, MAXS = 20;
+const MOMENT = {
+  ordinary: { t: "Ordinary evening rush", when: d => `${d}, 5 PM` },
+  holiday: { t: "Thanksgiving", when: d => `${d}, 5 PM` },
+  closure: { t: "Green Line suspension, day 1", when: d => `${d}, 5 PM` },
+  rain: { t: "Heavy rain", when: d => `${d}, 5 PM` } };
+let mapR, layerR, mk = "ordinary", step = 1, showOurs = true;
+const netO = r => r.gbt_dep - r.gbt_arr, netS = r => r.dep_mean_4w - r.arr_mean_4w, act = r => r.departures - r.arrivals;
+function plan(rows, f) {
+  const stops = rows.filter(r => f(r) >= THR).sort((a, b) => f(b) - f(a)).slice(0, MAXS), set = new Set(stops);
+  const bikes = stops.reduce((a, r) => a + Math.ceil(f(r)), 0);
+  const used = stops.reduce((a, r) => a + Math.min(Math.ceil(f(r)), Math.max(0, act(r))), 0);
+  const useful = stops.filter(r => act(r) >= THR).length;
+  return { stops, set, bikes, used, spare: bikes - used, useful };
+}
+function dateLabel(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }); }
+function noteFor(key, rows, O, D, sumO, sumS, actual) {
+  if (key === "ordinary") return `An ordinary rush: ${O.stops.filter(r => D.set.has(r)).length} of the ${O.stops.length} stops are the same in both plans, they load about the same bikes, and they deliver about the same where needed. On a normal day the standard plan works, and the forecast confirms it.`;
+  if (key === "holiday") return `Only ${rows.filter(r => act(r) >= THR).length} stations lost ${THR} or more bikes. The standard plan would load ${D.bikes} bikes for ${D.stops.length} stops, and ${D.spare} of those bikes were not needed; the forecast sizes the run to ${O.stops.length} stops and ${O.bikes} bikes. Neither plan finds the few stations that did need bikes: on a quiet holiday that demand is close to random.`;
+  if (key === "closure") { const n = rows.filter(r => r.closure_within_500m_prev_h === 1); const a = n.reduce((s, r) => s + r.departures, 0), o = n.reduce((s, r) => s + r.gbt_dep, 0), b = n.reduce((s, r) => s + r.dep_mean_4w, 0);
+    return `At the ${n.length} stations within 500 m of the closed Green Line stops, the forecast expected ${Math.round(o)} departures and ${a} happened; the standard plan expected ${Math.round(b)}. A cold evening (${MO.closure.signals.temp_c} °C) kept demand low citywide, and the forecast loaded ${D.bikes - O.bikes} fewer bikes.`; }
+  return `Rain cut demand to ${Math.round(100 * actual / sumNormal(rows))}% of a normal hour. The standard plan would load ${D.bikes} bikes, ${D.spare} of which were not needed; the forecast loads ${O.bikes}, with ${O.spare} not needed. The trade off: it also delivers fewer bikes where they were needed (${O.used} vs ${D.used}).`;
+}
+const sumNormal = rows => rows.reduce((a, r) => a + r.dep_how_mean, 0);
+function why(r) {
+  if (r.closure_within_500m_prev_h === 1) return "Near the Green Line closure";
+  const c = X[r.station_id]?.category;
+  return c === "PM drain" ? "Evening drain" : c === "Drains both" ? "Drains at both rush hours" : "Above its usual level for this hour";
+}
+const pinIcon = n => L.divIcon({ className: "", html: `<div class="pin">${n}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+const svgIcon = (svg, s) => L.divIcon({ className: "", html: svg, iconSize: [s, s], iconAnchor: [s / 2, s / 2] });
+const TRI = svgIcon(`<svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 1L17 16H1Z" fill="var(--fa)" stroke="var(--bg)" stroke-width="1.5"/></svg>`, 18);
+const XX = svgIcon(`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2L14 14M14 2L2 14" stroke="var(--miss)" stroke-width="3.5" stroke-linecap="round"/></svg>`, 16);
+function drawR() {
+  const M = MO[mk], rows = M.rows, O = plan(rows, netO), D = plan(rows, netS);
+  const sumO = rows.reduce((a, r) => a + r.gbt_dep, 0), sumS = rows.reduce((a, r) => a + r.dep_mean_4w, 0), actual = rows.reduce((a, r) => a + r.departures, 0);
+  const maeO = rows.reduce((a, r) => a + Math.abs(r.gbt_dep - r.departures), 0) / rows.length, maeS = rows.reduce((a, r) => a + Math.abs(r.dep_mean_4w - r.departures), 0) / rows.length;
+  const top20 = new Set([...rows].sort((a, b) => act(b) - act(a)).slice(0, 20));
+  layerR.clearLayers();
+  const vals = rows.map(netO), mx = Math.max(1, ...vals.map(Math.abs).sort((a, b) => a - b).slice(-10, -9));
+  rows.forEach(r => {
+    const s = BY[r.station_id]; if (!s) return; const ll = [s.lat, s.lng];
+    const tip = m => ({ direction: "top", offset: [0, -8] });
+    if (step === 1) {
+      const v = netO(r);
+      L.circleMarker(ll, { radius: 3 + Math.min(10, Math.abs(v) * 1.4), fillColor: v >= 0 ? lerp(C.mid, C.drain, v / mx) : lerp(C.mid, C.fill, -v / mx), fillOpacity: .92, color: rgb(C.bg), weight: 1 })
+        .bindTooltip(`${esc(s.name)}: forecast to ${v >= 0 ? "lose" : "gain"} ${Math.abs(v).toFixed(1)} bikes`, tip()).addTo(layerR);
+    } else if (step === 2) {
+      const j = O.stops.indexOf(r);
+      if (j >= 0) L.marker(ll, { icon: pinIcon(j + 1), zIndexOffset: 1000 - j }).bindTooltip(`${j + 1}. ${esc(s.name)}: bring ${Math.ceil(netO(r))} bikes`, tip()).addTo(layerR);
+      else if (D.set.has(r)) L.circleMarker(ll, { radius: 8, fill: false, color: rgb(C.mute), weight: 2, dashArray: "3 3" }).bindTooltip(`${esc(s.name)}: standard plan only`, tip()).addTo(layerR);
+      else L.circleMarker(ll, { radius: 3, fillColor: rgb(C.mid), fillOpacity: 1, stroke: false }).bindTooltip(esc(s.name), tip()).addTo(layerR);
+    } else {
+      const Pl = showOurs ? O : D, inS = Pl.set.has(r), ok = act(r) >= THR;
+      if (inS && ok) L.circleMarker(ll, { radius: 8, fillColor: rgb(C.hit), fillOpacity: 1, color: rgb(C.bg), weight: 2 }).bindTooltip(`${esc(s.name)}: useful stop, lost ${act(r)} bikes`, tip()).addTo(layerR);
+      else if (inS) L.marker(ll, { icon: TRI, zIndexOffset: 500 }).bindTooltip(`${esc(s.name)}: stop not needed (net ${act(r) > 0 ? "+" : ""}${act(r)})`, tip()).addTo(layerR);
+      else if (top20.has(r) && act(r) >= THR) L.marker(ll, { icon: XX, zIndexOffset: 400 }).bindTooltip(`${esc(s.name)}: lost ${act(r)} bikes, not visited`, tip()).addTo(layerR);
+      else L.circleMarker(ll, { radius: 3, fillColor: rgb(C.mid), fillOpacity: 1, stroke: false }).bindTooltip(esc(s.name), tip()).addTo(layerR);
+    }
+  });
+  if (step >= 2) {
+    const pts = [...(step === 2 ? [...O.stops, ...D.stops] : [...(showOurs ? O : D).stops, ...[...top20].filter(r => act(r) >= THR)])]
+      .map(r => BY[r.station_id]).filter(Boolean).map(s => [s.lat, s.lng]);
+    if (pts.length) mapR.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+  } else mapR.setView([42.357, -71.085], 13);
+  $("planSeg").hidden = step !== 3;
+  $("legR").innerHTML = step === 1
+    ? `<span>Gains bikes</span><span class="ramp" style="background:linear-gradient(90deg,var(--fill),var(--mid),var(--drain))"></span><span>Loses bikes, 5 to 6 PM forecast</span>`
+    : step === 2 ? `<span class="sw"><span class="pin" style="width:18px;height:18px;font-size:10px">1</span>Our run, in priority order</span><span class="sw"><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="3 3"/></svg>Standard plan only</span>`
+    : `<span class="sw"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--hit)"/></svg>Useful stop</span><span class="sw"><svg width="14" height="14"><path d="M7 1L13 13H1Z" fill="var(--fa)"/></svg>Stop not needed</span><span class="sw"><svg width="14" height="14"><path d="M2 2L12 12M12 2L2 12" stroke="var(--miss)" stroke-width="3"/></svg>Among the 20 that lost most, not visited</span>`;
+
+  const sig = M.signals, title = `${MOMENT[mk].t}, ${MOMENT[mk].when(dateLabel(M.date))}`;
+  let c = `<h2>${esc(title)}</h2>`;
+  if (step === 1) {
+    c += `<p class="sub">Forecast made at 4:00 PM for the 5 to 6 PM hour</p>
+    <div class="kpis"><div class="kpi"><div class="num">${Math.round(sumO)}</div><small>trips expected, ${Math.round(100 * sumO / sumNormal(rows))}% of a normal hour</small></div>
+    <div class="kpi"><div class="num">${rows.filter(r => netO(r) >= THR).length}</div><small>stations forecast to lose ${THR}+ bikes</small></div></div>
+    <ul class="sig"><li><span>Citywide demand, 3 to 4 PM</span><span>${Math.round(sig.city_pulse * 100)}% of normal</span></li>
+    <li><span>Weather, 3 to 4 PM</span><span>${sig.precip_mm > 0 ? sig.precip_mm + " mm rain, " : "Dry, "}${sig.temp_c} °C</span></li>
+    <li><span>MBTA rail closures active</span><span>${sig.closures ? sig.closures : "None"}</span></li></ul>
+    ${M.alert ? `<p class="alert">${esc(M.alert)}</p>` : ""}
+    <p class="note">These are the signals the model sees at 4 PM. The map shows where bikes are expected to leave (red) and arrive (blue).</p>`;
+  } else if (step === 2) {
+    c += `<p class="sub">Run sheet triggered at 4:05 PM: ${O.stops.length} stops, ${O.bikes} bikes</p>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Station</th><th class="n">Bring</th><th>Why</th></tr></thead><tbody>${O.stops.map((r, j) => `<tr><td>${j + 1}</td><td>${esc(BY[r.station_id]?.name || r.station_id)}</td><td class="n">${Math.ceil(netO(r))}</td><td class="why">${esc(why(r))}</td></tr>`).join("") || `<tr><td colspan="4">No station crosses the trigger: no run needed this hour.</td></tr>`}</tbody></table></div>
+    <p class="note">The standard plan built from the 4 week average would make <b>${D.stops.length}</b> stops with <b>${D.bikes}</b> bikes; <b>${O.stops.filter(r => D.set.has(r)).length}</b> of its stops are also on our run sheet.</p>`;
+  } else {
+    const rk = (l, a, b, better) => `<tr><td>${l}</td><td class="n ${better === 1 ? "good" : ""}">${a}</td><td class="n ${better === -1 ? "good" : ""}">${b}</td></tr>`;
+    const cmp = (a, b, low) => a === b ? 0 : ((low ? a < b : a > b) ? 1 : -1);
+    c += `<p class="sub">What happened between 5 and 6 PM: ${actual} trips</p>
+    <div class="scroll"><table><thead><tr><th></th><th class="n">Our plan</th><th class="n">Standard plan</th></tr></thead><tbody>
+    ${rk("Van stops", O.stops.length, D.stops.length, cmp(O.stops.length, D.stops.length, true))}
+    ${rk("Bikes loaded", O.bikes, D.bikes, cmp(O.bikes, D.bikes, true))}
+    ${rk("Bikes delivered where needed", O.used, D.used, cmp(O.used, D.used))}
+    ${rk("Bikes not needed", O.spare, D.spare, cmp(O.spare, D.spare, true))}
+    ${rk("Useful stops", `${O.useful} of ${O.stops.length}`, `${D.useful} of ${D.stops.length}`, 0)}
+    ${rk("Trips forecast", Math.round(sumO), Math.round(sumS), cmp(Math.abs(sumO - actual), Math.abs(sumS - actual), true))}
+    ${rk("Error per station", maeO.toFixed(2), maeS.toFixed(2), cmp(+maeO.toFixed(2), +maeS.toFixed(2), true))}
+    </tbody></table></div>
+    <p class="note">${esc(noteFor(mk, rows, O, D, sumO, sumS, actual))}</p>`;
+  }
+  if (step < 3) c += `<button class="next" id="nextStep">Next: ${step === 1 ? "plan the run" : "review the outcome"}</button>`;
+  $("rcard").innerHTML = c;
+  const nb = $("nextStep"); if (nb) nb.addEventListener("click", () => setStep(step + 1));
+  document.querySelectorAll(".step").forEach((b, j) => b.setAttribute("aria-selected", j + 1 === step));
+}
+function setStep(n) { step = n; drawR(); }
+
+// ---------- routing ----------
+function route() {
+  const v = location.hash === "#replay" ? "replay" : "explorer";
+  $("v-explorer").hidden = v !== "explorer"; $("v-replay").hidden = v !== "replay";
+  $("t-explorer").toggleAttribute("aria-current", false); $("t-replay").toggleAttribute("aria-current", false);
+  $("t-" + v).setAttribute("aria-current", "page");
+  if (!ST.length) return;
+  if (v === "explorer") { mapE.invalidateSize(); drawE(); renderCard(); } else { mapR.invalidateSize(); drawR(); }
+}
+
+// ---------- boot ----------
+async function boot() {
+  readColours();
+  mapE = makeMap("mapE"); layerE = L.layerGroup().addTo(mapE);
+  mapR = makeMap("mapR"); layerR = L.layerGroup().addTo(mapR);
+  try {
+    const [a, b, c, d] = await Promise.all(["stations", "station_metrics", "weather_metrics", "moments"].map(n => fetch(`data/${n}.json`).then(r => { if (!r.ok) throw new Error(n); return r.json(); })));
+    ST = a; X = b; W = c; MO = d; ST.forEach(s => BY[s.id] = s);
+  } catch (e) { $("card").innerHTML = $("rcard").innerHTML = `<p class="status">Could not load the data files (${esc(e.message)}).</p>`; return; }
+  $("pick").innerHTML = [...ST].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  sel = ST.find(s => s.name === "Ames St at Main St") || [...ST].sort((a, b) => b.wd_trips - a.wd_trips)[0]; $("pick").value = sel.id;
+  $("pick").addEventListener("change", e => selectE(e.target.value));
+  $("metric").addEventListener("change", e => { metric = e.target.value; drawE(); });
+  const chips = $("chips");
+  chips.innerHTML = Object.keys(MOMENT).filter(k => MO[k]).map(k => `<button class="chip" role="tab" id="c-${k}" aria-selected="${k === mk}"><b>${MOMENT[k].t}</b><span>${esc(dateLabel(MO[k].date))}, 5 PM</span></button>`).join("");
+  chips.addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; mk = b.id.slice(2); chips.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-selected", x === b)); step = 1; drawR(); });
+  $("steps").addEventListener("click", e => { const b = e.target.closest(".step"); if (b) setStep(+b.id.slice(2)); });
+  const setPlan = v => { showOurs = v; $("p-ours").setAttribute("aria-pressed", v); $("p-std").setAttribute("aria-pressed", !v); drawR(); };
+  $("p-ours").addEventListener("click", () => setPlan(true)); $("p-std").addEventListener("click", () => setPlan(false));
+  const roLine = new ResizeObserver(() => drawLine()); roLine.observe($("card"));
+  const recolour = () => { readColours(); route(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolour);
+  const moTheme = new MutationObserver(recolour); moTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("hashchange", route);
+  route();
+}
+boot();
+}
+</script>
+</body>
+</html>
