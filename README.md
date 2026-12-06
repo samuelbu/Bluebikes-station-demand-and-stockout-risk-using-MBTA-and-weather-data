@@ -25,7 +25,8 @@ Where do Bluebikes stations run short of bikes, what outside events change deman
 
 ```
 docs/        Interactive site served by GitHub Pages (index.html + data/*.json)
-notebook/    Final analysis notebook (code and outputs)
+notebook/    Final analysis notebook (code and outputs) and station_export.ipynb,
+             which builds the site's JSON files from our Parquet marts
 ```
 
 The site reads small JSON summaries exported from our Parquet marts on GCP (station profiles, per station metrics for each question, and four replayed dispatch moments from the July to December 2025 test period). No raw trip data is published.
