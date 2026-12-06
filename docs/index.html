@@ -28,6 +28,7 @@ button,select{font:inherit;font-size:16px;color:inherit}
 :focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>try{const t=localStorage.getItem("bb-theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 
@@ -38,11 +39,13 @@ button,select{font:inherit;font-size:16px;color:inherit}
 nav{display:flex;gap:6px;flex-wrap:wrap}
 nav a{color:var(--cobalt);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:500;min-height:44px;display:inline-flex;align-items:center;border:1px solid var(--cobalt);background:var(--bg)}
 nav a[aria-current=page]{background:var(--cobalt);color:var(--onacc)}
+.themebtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:500}
+.themebtn svg{flex:none}
 .mock{margin:0;padding:8px max(4vw,16px);font-size:13px;color:var(--mute);border-bottom:1px solid var(--line)}
 </style>
 <header class="top">
   <div class="brand"><b>Bluebikes rebalancing explorer</b><span>QST843 Big Data Analytics · Team 3</span></div>
-  <nav aria-label="Pages"><a href="#explorer" id="t-explorer">Station explorer</a><a href="#replay" id="t-replay">Dispatch moments</a></nav>
+  <nav aria-label="Pages"><a href="#explorer" id="t-explorer">Station explorer</a><a href="#replay" id="t-replay">Dispatch moments</a><button type="button" id="themeBtn" class="themebtn" aria-pressed="false">Dark mode</button></nav>
 </header>
 <p class="mock">A replay of our analysis of 2023 to 2025 Bluebikes, MBTA and NOAA data for the 339 stations in our forecasting model. A student project, not affiliated with Bluebikes or the MBTA.</p>
 
@@ -54,6 +57,11 @@ nav a[aria-current=page]{background:var(--cobalt);color:var(--onacc)}
 .mapcol{position:sticky;top:12px}
 .map{height:min(70vh,660px);min-height:380px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--land);z-index:0}
 .leaflet-container{font:inherit;background:var(--land)}
+.leaflet-bar a,.leaflet-bar a:hover{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.leaflet-tooltip{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.leaflet-tooltip-top:before{border-top-color:var(--bg)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--mute)}
+.leaflet-control-attribution a{color:var(--cobalt)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9)}}
 :root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9)}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
@@ -204,6 +212,7 @@ function readColours() {
   }
 }
 const rgb = a => `rgb(${a.map(Math.round).join(",")})`;
+function recolourSketch() { if (typeof SKETCH_LAYERS === "undefined") return; const w = rgb(C.water); SKETCH_LAYERS.forEach(l => l.setStyle(l instanceof L.Polygon ? { fillColor: w } : { color: w })); }
 const lerp = (a, b, t) => rgb(a.map((x, i) => x + (b[i] - x) * clamp(t, 0, 1)));
 
 // ---------- maps ----------
@@ -220,12 +229,13 @@ function makeMap(id) {
   t.on("tileerror", () => { if (++errs >= 3 && !sketched) { sketched = true; addSketch(m); } });
   return m;
 }
+const SKETCH_LAYERS = [];
 function addSketch(m) {   // fallback when map tiles cannot load (for example in a sandboxed preview)
   const w = rgb(C.water);
-  L.polygon(SKETCH.harbor, { stroke: false, fillColor: w, fillOpacity: 1, interactive: false }).addTo(m);
-  L.polyline(SKETCH.basin, { color: w, weight: 26, opacity: 1, interactive: false }).addTo(m);
-  L.polyline(SKETCH.up, { color: w, weight: 9, opacity: 1, interactive: false }).addTo(m);
-  L.polyline(SKETCH.low, { color: w, weight: 10, opacity: 1, interactive: false }).addTo(m);
+  SKETCH_LAYERS.push(L.polygon(SKETCH.harbor, { stroke: false, fillColor: w, fillOpacity: 1, interactive: false }).addTo(m),
+    L.polyline(SKETCH.basin, { color: w, weight: 26, opacity: 1, interactive: false }).addTo(m),
+    L.polyline(SKETCH.up, { color: w, weight: 9, opacity: 1, interactive: false }).addTo(m),
+    L.polyline(SKETCH.low, { color: w, weight: 10, opacity: 1, interactive: false }).addTo(m));
   m.attributionControl.addAttribution("Sketch map shown because tiles could not load");
 }
 
@@ -280,31 +290,31 @@ function renderCard() {
     <div class="kpi"><div class="num">${Math.round(s.wd_trips)}</div><small>departures per weekday</small></div>
     ${net(x.am_net, "7 to 10 AM")}${net(x.pm_net, "4 to 7 PM")}
   </div>
-  <div class="sec"><h3>Daily rhythm <span class="tag">Q1 · Nan</span></h3>
+  <div class="sec"><h3>Daily rhythm <span class="tag">Q1</span></h3>
     <div class="fig line"><svg id="lineC" aria-label="Average net outflow by hour, weekday and weekend"></svg></div>
     <p class="cap"><b>Solid:</b> weekday, <b>dashed:</b> weekend. Above the line the station loses bikes.${x.pct_days_losing != null && x.category !== "Balanced" && x.category !== "Fills both" ? ` It loses bikes on <b>${x.pct_days_losing}%</b> of weekdays in its ${x.worst_rush === "AM" ? "morning" : "evening"} rush.` : ""}</p></div>
-  <div class="sec"><h3>Popular or pressured? <span class="tag">Q2 · Enas</span></h3>
+  <div class="sec"><h3>Popular or pressured? <span class="tag">Q2</span></h3>
     ${dr ? row("Demand rank", 100 * (N - dr + 1) / N, `#${dr} of ${N}`, "var(--mid)") : ""}
     ${pr ? row("Pressure rank", 100 * (N - pr + 1) / N, `#${pr} of ${N}`, "var(--cobalt)") : "<p class=\"cap\">No dock count found for this station.</p>"}
     ${pr ? `<p class="cap">On average it loses <b>${x.pressure_pct.toFixed(1)}%</b> of its docks' worth of bikes per hour (2025). ${pr + 50 < dr ? "More pressured than its popularity suggests: easy to overlook." : dr + 50 < pr ? "Busy but balanced: arrivals keep up with departures." : "Pressure in line with its popularity."}</p>` : ""}</div>
-  <div class="sec"><h3>Weather sensitivity <span class="tag">Q3 · Naky</span></h3>
+  <div class="sec"><h3>Weather sensitivity <span class="tag">Q3</span></h3>
     ${w.rain_drop != null ? row("Rainy day drop", w.rain_drop / 30 * 100, w.rain_drop.toFixed(0) + "%", "var(--fill)", NOTE_RAIN() / 30 * 100) : ""}
     ${w.cold_drop != null ? row("Cold day drop", w.cold_drop / 60 * 100, w.cold_drop.toFixed(0) + "%", "var(--fill)", NOTE_COLD() / 60 * 100) : ""}
     <p class="cap">Trips on rainy and cold days compared with dry, warmer days in the same month. The black tick is the median station.${w.cold_drop == null ? " Too few cold dry days to measure the cold effect here." : ""}${w.mild_lift != null ? ` Good weather adds about <b>${w.mild_lift.toFixed(0)}%</b>.` : ""}</p></div>
-  <div class="sec"><h3>Transit link <span class="tag">Q4 · Samuel, Q5 · Rahul</span></h3>
+  <div class="sec"><h3>Transit link <span class="tag">Q4, Q5</span></h3>
     <p class="cap" style="margin-top:0">${far ? "No rapid transit station within 3 km." : `Nearest rapid transit station: <b>${esc(s.t_stop)}</b>, ${Math.round(s.t_dist / 10) * 10} m.`} ${near ? "Within 500 m: when shuttles or suspensions close nearby stops, departures at stations this close rose about 10%, and about 18% at weekday rush." : far ? "" : "Beyond 500 m: MBTA closures showed no measurable effect on departures."} Travel time slowdowns showed no reliable effect anywhere.</p></div>
-  <div class="sec"><h3>Predictability <span class="tag">Q6 · Enas</span></h3>
+  <div class="sec"><h3>Predictability <span class="tag">Q6</span></h3>
     ${x.cv_pct != null ? row("Variability (CV)", x.cv_pct / 110 * 100, x.cv_pct.toFixed(0) + "%", "var(--cobalt)") : ""}
     ${x.member_share != null ? row("Member trips", x.member_share * 100, Math.round(x.member_share * 100) + "%", "var(--mid)") : ""}
     <p class="cap">${x.cv_pct == null ? "Too few trips per hour to measure variability." : x.cv_pct < 60 ? "Steady pattern: a fixed rebalancing schedule fits." : x.cv_pct > 75 ? "Irregular demand: worth monitoring hour by hour." : "Moderately regular demand."}</p></div>
-  <div class="sec"><h3>Forecast quality <span class="tag">Q7 · Samuel</span></h3>
+  <div class="sec"><h3>Forecast quality <span class="tag">Q7</span></h3>
     ${s.mae_model ? row("1 hour model", s.mae_model / Math.max(s.mae_base, s.mae_model) * 100, s.mae_model.toFixed(2), "var(--cobalt)") + row("4 week average", s.mae_base / Math.max(s.mae_base, s.mae_model) * 100, s.mae_base.toFixed(2), "var(--mid)") : ""}
     <p class="cap">${gain == null ? "No test period forecasts for this station." : `Average error in departures per weekday rush hour, July to December 2025: the model is <b>${Math.abs(gain).toFixed(0)}%</b> ${gain >= 0 ? "better" : "worse"} than the 4 week average here.`}</p></div>`;
   drawLine();
 }
 function drawLine() {
   const svg = $("lineC"); if (!svg || !sel) return;
-  const W2 = svg.clientWidth, H = svg.clientHeight, Lp = 30, R = 8, Tp = 8, Bt = 22;
+  const W2 = svg.clientWidth, H = svg.clientHeight, Lp = 44, R = 8, Tp = 8, Bt = 22;
   if (W2 < 80 || H < 60) return;
   const mx = Math.max(0.5, ...sel.wd_net.map(Math.abs), ...sel.we_net.map(Math.abs)) * 1.1;
   const x = h => Lp + h / 23 * (W2 - Lp - R), y = v => Tp + (mx - v) / (2 * mx) * (H - Tp - Bt);
@@ -459,12 +469,24 @@ async function boot() {
   const setPlan = v => { showOurs = v; $("p-ours").setAttribute("aria-pressed", v); $("p-std").setAttribute("aria-pressed", !v); drawR(); };
   $("p-ours").addEventListener("click", () => setPlan(true)); $("p-std").addEventListener("click", () => setPlan(false));
   const roLine = new ResizeObserver(() => drawLine()); roLine.observe($("card"));
-  const recolour = () => { readColours(); route(); };
+  const recolour = () => { readColours(); recolourSketch(); route(); };
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolour);
   const moTheme = new MutationObserver(recolour); moTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   window.addEventListener("hashchange", route);
   route();
 }
+const SUN = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9L13 13M3 13l1.1-1.1M11.9 4.1L13 3"/></g></svg>`;
+const MOON = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7z" fill="currentColor"/></svg>`;
+const root = document.documentElement, mqDark = window.matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : mqDark.matches;
+function paintThemeBtn() { const d = isDark(), b = $("themeBtn"); b.setAttribute("aria-pressed", d); b.innerHTML = d ? `${SUN}Light mode` : `${MOON}Dark mode`; }
+$("themeBtn").addEventListener("click", () => {
+  const t = isDark() ? "light" : "dark"; root.dataset.theme = t;
+  try { localStorage.setItem("bb-theme", t); } catch (e) {}
+  paintThemeBtn(); readColours(); recolourSketch(); if (ST.length) route();
+});
+mqDark.addEventListener("change", paintThemeBtn);
+paintThemeBtn();
 boot();
 }
 </script>
