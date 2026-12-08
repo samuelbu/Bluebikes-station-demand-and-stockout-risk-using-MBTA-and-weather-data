@@ -153,8 +153,8 @@ td.why{color:var(--mute);font-size:13px}
 </style>
 <section id="v-replay" class="band view" hidden>
   <div class="head">
-    <h1>Same stations, right-sized runs: what the one hour forecast changes</h1>
-    <p class="lede">Each moment replays a real decision point from 2025: the forecast arrives at 4 PM, the van run is planned from it, and at 6 PM we compare what happened with the plan a dispatcher would build today from the 4 week average.</p>
+    <h1>Same stations, right-sized runs: what the next-hour forecast changes</h1>
+    <p class="lede">Each moment replays a real decision point from 2025: at 5 PM, once the 4 to 5 PM hour is complete, the forecast for 5 to 6 PM is issued and the van run is planned from it; at 6 PM we compare what happened with the plan a dispatcher would build today from the 4 week average.</p>
   </div>
   <div class="kstrip">
     <div class="kpi"><div class="num">−17%</div><small>rush hour forecast error vs the 4 week average</small></div>
@@ -165,8 +165,8 @@ td.why{color:var(--mute);font-size:13px}
   <p class="real">Test period results from our notebook. The model rarely changes which stations need a van; it changes how many vans and bikes the hour needs.</p>
   <div class="chips" id="chips" role="tablist" aria-label="Moments to replay"></div>
   <div class="steps" id="steps" role="tablist" aria-label="Decision steps">
-    <button class="step" id="s-1" role="tab"><b>4:00 PM · Forecast</b><span>What the model expects for 5 to 6 PM</span></button>
-    <button class="step" id="s-2" role="tab"><b>4:05 PM · Dispatch</b><span>The van run it triggers</span></button>
+    <button class="step" id="s-1" role="tab"><b>5:00 PM · Forecast</b><span>What the model expects for 5 to 6 PM</span></button>
+    <button class="step" id="s-2" role="tab"><b>5:00 PM · Dispatch</b><span>The van run it triggers</span></button>
     <button class="step" id="s-3" role="tab"><b>6:00 PM · Review</b><span>What happened vs the standard plan</span></button>
   </div>
   <div class="grid">
@@ -179,7 +179,7 @@ td.why{color:var(--mute);font-size:13px}
     </div>
     <aside class="card" id="rcard" aria-live="polite"><p class="status">Loading moments…</p></aside>
   </div>
-  <p class="mock" style="border:0;padding-left:0">How a run is built: a van stop is triggered when a station is forecast to lose 2 or more bikes in the hour, up to 20 stops, each bringing the forecast shortfall. A stop was useful if the station actually lost 2 or more bikes. We measure shortfall from trips, not confirmed empty stations, and the replay ignores truck travel time.</p>
+  <p class="mock" style="border:0;padding-left:0">How a run is built: a van stop is triggered when a station is forecast to lose 2 or more bikes in the hour, up to 20 stops, each bringing the forecast shortfall. A stop was useful if the station actually lost 2 or more bikes. We measure shortfall from trips, not confirmed empty stations. The forecast covers the hour that is starting, so vans act during that hour; the replay ignores truck travel time.</p>
 </section>
 </main>
 
@@ -308,7 +308,7 @@ function renderCard() {
     ${x.member_share != null ? row("Member trips", x.member_share * 100, Math.round(x.member_share * 100) + "%", "var(--mid)") : ""}
     <p class="cap">${x.cv_pct == null ? "Too few trips per hour to measure variability." : x.cv_pct < 60 ? "Steady pattern: a fixed rebalancing schedule fits." : x.cv_pct > 75 ? "Irregular demand: worth monitoring hour by hour." : "Moderately regular demand."}</p></div>
   <div class="sec"><h3>Forecast quality <span class="tag">Q7</span></h3>
-    ${s.mae_model ? row("1 hour model", s.mae_model / Math.max(s.mae_base, s.mae_model) * 100, s.mae_model.toFixed(2), "var(--cobalt)") + row("4 week average", s.mae_base / Math.max(s.mae_base, s.mae_model) * 100, s.mae_base.toFixed(2), "var(--mid)") : ""}
+    ${s.mae_model ? row("Next-hour model", s.mae_model / Math.max(s.mae_base, s.mae_model) * 100, s.mae_model.toFixed(2), "var(--cobalt)") + row("4 week average", s.mae_base / Math.max(s.mae_base, s.mae_model) * 100, s.mae_base.toFixed(2), "var(--mid)") : ""}
     <p class="cap">${gain == null ? "No test period forecasts for this station." : `Average error in departures per weekday rush hour, July to December 2025: the model is <b>${Math.abs(gain).toFixed(0)}%</b> ${gain >= 0 ? "better" : "worse"} than the 4 week average here.`}</p></div>`;
   drawLine();
 }
@@ -405,16 +405,16 @@ function drawR() {
   const sig = M.signals, title = `${MOMENT[mk].t}, ${MOMENT[mk].when(dateLabel(M.date))}`;
   let c = `<h2>${esc(title)}</h2>`;
   if (step === 1) {
-    c += `<p class="sub">Forecast made at 4:00 PM for the 5 to 6 PM hour</p>
+    c += `<p class="sub">Forecast issued at about 5:00 PM, after the 4 to 5 PM hour is complete, for the 5 to 6 PM hour</p>
     <div class="kpis"><div class="kpi"><div class="num">${Math.round(sumO)}</div><small>trips expected, ${Math.round(100 * sumO / sumNormal(rows))}% of a normal hour</small></div>
     <div class="kpi"><div class="num">${rows.filter(r => netO(r) >= THR).length}</div><small>stations forecast to lose ${THR}+ bikes</small></div></div>
-    <ul class="sig"><li><span>Citywide demand, 3 to 4 PM</span><span>${Math.round(sig.city_pulse * 100)}% of normal</span></li>
-    <li><span>Weather, 3 to 4 PM</span><span>${sig.precip_mm > 0 ? sig.precip_mm + " mm rain, " : "Dry, "}${sig.temp_c} °C</span></li>
-    <li><span>MBTA rail closures active</span><span>${sig.closures ? sig.closures : "None"}</span></li></ul>
+    <ul class="sig"><li><span>Citywide demand, 4 to 5 PM</span><span>${Math.round(sig.city_pulse * 100)}% of normal</span></li>
+    <li><span>Weather, 4 to 5 PM</span><span>${sig.precip_mm > 0 ? sig.precip_mm + " mm rain, " : "Dry, "}${sig.temp_c} °C</span></li>
+    <li><span>MBTA rail closures active, 4 to 5 PM</span><span>${sig.closures ? sig.closures : "None"}</span></li></ul>
     ${M.alert ? `<p class="alert">${esc(M.alert)}</p>` : ""}
-    <p class="note">These are the signals the model sees at 4 PM. The map shows where bikes are expected to leave (red) and arrive (blue).</p>`;
+    <p class="note">These are the signals the model sees at 5 PM. The map shows where bikes are expected to leave (red) and arrive (blue).</p>`;
   } else if (step === 2) {
-    c += `<p class="sub">Run sheet triggered at 4:05 PM: ${O.stops.length} stops, ${O.bikes} bikes</p>
+    c += `<p class="sub">Run sheet issued at about 5:00 PM: ${O.stops.length} stops, ${O.bikes} bikes</p>
     <div class="scroll"><table><thead><tr><th>#</th><th>Station</th><th class="n">Bring</th><th>Why</th></tr></thead><tbody>${O.stops.map((r, j) => `<tr><td>${j + 1}</td><td>${esc(BY[r.station_id]?.name || r.station_id)}</td><td class="n">${Math.ceil(netO(r))}</td><td class="why">${esc(why(r))}</td></tr>`).join("") || `<tr><td colspan="4">No station crosses the trigger: no run needed this hour.</td></tr>`}</tbody></table></div>
     <p class="note">The standard plan built from the 4 week average would make <b>${D.stops.length}</b> stops with <b>${D.bikes}</b> bikes; <b>${O.stops.filter(r => D.set.has(r)).length}</b> of its stops are also on our run sheet.</p>`;
   } else {
