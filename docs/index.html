@@ -53,6 +53,9 @@ nav a[aria-current=page]{background:var(--cobalt);color:var(--onacc)}
 .head{max-width:900px;margin-bottom:16px}
 .head h1{font-size:clamp(28px,3.6vw,42px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
 .lede{margin:0;color:var(--mute);max-width:70ch}
+.head2{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:end}
+.head2 h1{margin:0}
+@media(max-width:960px){.head2{grid-template-columns:minmax(0,1fr);gap:8px}}
 .grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:20px;align-items:start}
 .mapcol{position:sticky;top:12px}
 .map{height:min(70vh,660px);min-height:380px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--land);z-index:0}
@@ -94,7 +97,7 @@ select{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radi
 </style>
 <main>
 <section id="v-explorer" class="band view">
-  <div class="head">
+  <div class="head head2">
     <h1>Morning drains and evening drains are different stations</h1>
     <p class="lede">Homes and transit hubs lose bikes before work; Kendall, Longwood and downtown lose them after. Click any station to see its profile across our seven questions.</p>
   </div>
@@ -121,6 +124,11 @@ select{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radi
 <style>
 .kstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:10px;margin:0 0 6px}
 .kstrip .kpi{background:var(--panel)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center;margin-bottom:18px}
+.hero .head{margin-bottom:0}
+.hero .kstrip{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hero .real{margin:4px 0 0}
+@media(max-width:960px){.hero{grid-template-columns:minmax(0,1fr);gap:14px}}
 .real{font-size:13px;color:var(--mute);margin:0 0 22px}
 .chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-bottom:14px}
 .chip{flex:none;scroll-snap-align:start;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 14px;min-height:44px;cursor:pointer;line-height:1.25}
@@ -152,17 +160,21 @@ td.why{color:var(--mute);font-size:13px}
 @media(max-width:600px){.steps{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section id="v-replay" class="band view" hidden>
+  <div class="hero">
   <div class="head">
     <h1>Same stations, right-sized runs: what the next-hour forecast changes</h1>
     <p class="lede">Each moment replays a real decision point from 2025: at 5 PM, once the 4 to 5 PM hour is complete, the forecast for 5 to 6 PM is issued and the van run is planned from it; at 6 PM we compare what happened with the plan a dispatcher would build today from the 4 week average.</p>
   </div>
+  <div class="herokpis">
   <div class="kstrip">
     <div class="kpi"><div class="num">−17%</div><small>rush hour forecast error vs the 4 week average</small></div>
     <div class="kpi"><div class="num">−29%</div><small>error on unusual hours: holidays, storms, demand shifts</small></div>
-    <div class="kpi"><div class="num">68% <span style="font-size:15px;color:var(--mute)">vs 67%</span></div><small>of the bike shortfall covered by the top 20 stations: the same places as the standard plan</small></div>
+    <div class="kpi"><div class="num">70% <span style="font-size:15px;color:var(--mute)">vs 67%</span></div><small>of the bike shortfall covered by the top 20 stations: the same places as the standard plan</small></div>
     <div class="kpi"><div class="num">792</div><small>weekday rush hours replayed, July to December 2025</small></div>
   </div>
   <p class="real">Test period results from our notebook. The model rarely changes which stations need a van; it changes how many vans and bikes the hour needs.</p>
+  </div>
+  </div>
   <div class="chips" id="chips" role="tablist" aria-label="Moments to replay"></div>
   <div class="steps" id="steps" role="tablist" aria-label="Decision steps">
     <button class="step" id="s-1" role="tab"><b>5:00 PM · Forecast</b><span>What the model expects for 5 to 6 PM</span></button>
